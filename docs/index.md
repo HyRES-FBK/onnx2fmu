@@ -27,7 +27,8 @@ You also need:
 
 - **Python 3.11 or newer**;
 - **a C compiler** for your platform: gcc or clang on Linux, Xcode command
-  line tools on macOS, Visual Studio 2022 on Windows.
+  line tools on macOS, Visual Studio 2022 or
+  [MinGW-w64](#mingw) on Windows.
 
 CMake is installed together with the Python package, and ONNX Runtime is
 downloaded automatically the first time you build an FMU.

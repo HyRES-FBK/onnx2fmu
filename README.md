@@ -20,7 +20,9 @@ co-simulation FMUs.
 - A code compiler for the host platform, which could be one of Linux, Windows
 or MacOS.
 
-The default Windows CMake Generator is Visual Studio 2022.
+The default Windows CMake Generator is Visual Studio 2022. To build with
+MinGW-w64 instead, pass `--generator "MinGW Makefiles"` to `onnx2fmu build` or
+`onnx2fmu compile` (see the documentation for the setup).
 
 To install ONNX2FMU use
 ```bash
@@ -28,8 +30,8 @@ pip install onnx2fmu
 ```
 in your shell.
 You don't need to install CMake because it will be installed with the Python
-package, but you need to install a C compiler (e.g., Visual Studio in Windows,
-gcc in Linux, etc.).
+package, but you need to install a C compiler (e.g., Visual Studio or MinGW-w64
+in Windows, gcc in Linux, etc.).
 
 ## 🏗️ Architecture
 

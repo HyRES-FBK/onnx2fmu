@@ -85,6 +85,11 @@ is cached (in `/tmp/onnxruntime` on Linux and macOS, in
 `%LOCALAPPDATA%\onnxruntime` on Windows), so only the first build needs the
 network.
 
+If a firewall blocks the download, fetch the archive yourself and save it in
+the cache folder under the name CMake reports
+(`onnxruntime-win-x64-<version>.zip` on 64-bit Windows). CMake skips the
+download when the file is there.
+
 ### 6. Compile and package
 
 CMake compiles the generated `model.c` together with the static runtime:
@@ -105,6 +110,52 @@ binaries/<platform>/      the compiled model and the ONNX Runtime library
 resources/model.onnx      your network
 sources/                  the C sources, for tools that recompile
 ```
+
+(mingw)=
+## Build with MinGW-w64 on Windows
+
+On Windows, `onnx2fmu` compiles with Visual Studio 2022 unless you choose
+another CMake generator. If you cannot use Visual Studio, for example because
+its licence is not allowed in your organisation, you can compile with
+[MinGW-w64](https://www.mingw-w64.org/) instead:
+
+1. Install a 64-bit MinGW-w64 toolchain that provides `gcc` and
+   `mingw32-make`. For example, with [WinLibs](https://winlibs.com/):
+
+   ```bat
+   winget install BrechtSanders.WinLibs.POSIX.UCRT
+   ```
+
+2. Make sure the `bin` folder of the toolchain is at the **end** of `PATH`.
+   Some distributions, WinLibs among them, ship their own `cmake.exe`. It must
+   not hide the CMake that is installed with the Python package: a bundled
+   CMake has been reported to fail the ONNX Runtime download with an SSL
+   error. `where cmake` must list the Python environment first, and
+   `where gcc` must list the MinGW-w64 `bin` folder.
+
+3. Choose the MinGW generator when you build:
+
+   ```bat
+   onnx2fmu build model.onnx modelDescription.json target --generator "MinGW Makefiles"
+   ```
+
+   In Python, pass `generator="MinGW Makefiles"` to
+   [`build`](#api-build) or [`compile`](#api-compile).
+
+The FMU imports only Windows system libraries: Visual Studio is not needed to
+build it or to run it. ONNX Runtime itself still needs the free
+[Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+on the machine that simulates the FMU.
+
+Good to know:
+
+- Only 64-bit Windows (`x86_64-windows`) is tested. With MinGW-w64 the
+  compiler decides the bit size, so `--fmi-platform x86-windows` needs a
+  32-bit toolchain. With a 64-bit one, CMake stops with an error instead of
+  building an FMU that cannot be loaded.
+- `--generator` accepts any CMake generator name, but only
+  `"MinGW Makefiles"` is tested.
+- Without `--generator`, the build is unchanged: Visual Studio 2022.
 
 ## What happens at simulation time
 

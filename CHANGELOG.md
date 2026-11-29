@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **MinGW-w64 as a Windows build toolchain**
+  ([#65](https://github.com/HyRES-FBK/onnx2fmu/issues/65)). `build` and
+  `compile`, and their Python functions, take a new `--generator` option that
+  chooses the CMake generator. `--generator "MinGW Makefiles"` builds the FMU
+  with MinGW-w64, so Visual Studio is no longer required on Windows. Without
+  the option, nothing changes: Windows still uses Visual Studio 2022. The
+  Visual Studio arguments (`-A`, `/Wv:18`) are now passed to Visual Studio
+  generators only, and any other generator gets `-DCMAKE_BUILD_TYPE`. A build
+  with a MinGW-w64 compiler whose bit size does not match `--fmi-platform` (for
+  example a 64-bit `gcc` for `x86-windows`) stops with a clear error. Only
+  64-bit MinGW-w64 is tested.
+
+### Changed
+
+- The CMake project now enables the C language only, so a toolchain without a
+  C++ compiler can build FMUs. The `-DCMAKE_CXX_FLAGS=/Wv:18` argument that
+  Visual Studio builds passed is dropped for the same reason.
+- The ONNX Runtime headers are included as system headers, so the strict
+  warning flags no longer apply to them.
+- `ortUtils.c` and the generated `model.c` no longer cast between function and
+  object pointers, and link `shlwapi` through CMake as well as the MSVC
+  `#pragma comment`, which GCC ignores. MinGW-w64 builds do not use `-Werror`.
+
 ### Fixed
 
 - **A memory leak on every network run**

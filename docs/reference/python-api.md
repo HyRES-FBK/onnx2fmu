@@ -11,6 +11,7 @@ in a single script or notebook, which is what the tutorials do.
 from onnx2fmu.app import build, generate, compile
 ```
 
+(api-build)=
 ## build
 
 ```python
@@ -21,6 +22,7 @@ build(
     destination=".",
     fmi_platform="",
     cmake_config="Release",
+    generator="",
 )
 ```
 
@@ -35,6 +37,7 @@ Generates the C project and compiles it into an FMU. Equivalent to calling
 | `destination` | Folder, or file path, where the FMU is copied. Defaults to the current folder. |
 | `fmi_platform` | Target platform, for example `"x86_64-linux"`. Empty means the current machine. See [Target platforms](#target-platforms). |
 | `cmake_config` | `"Release"` or `"Debug"`. |
+| `generator` | CMake generator, for example `"MinGW Makefiles"`. Empty means Visual Studio 2022 on Windows and the CMake default elsewhere. See [](#mingw). |
 
 Paths can be strings or `pathlib.Path` objects. The function returns nothing:
 when it finishes, the FMU is at `destination`.
@@ -98,11 +101,13 @@ compile(
     destination=".",
     fmi_platform="",
     cmake_config="Release",
+    generator="",
 )
 ```
 
 Compiles a project written by `generate` and copies the FMU to
-`destination`. `target_folder` is deleted after a successful build.
+`destination`. `target_folder` is deleted after a successful build. The
+parameters are the same as for [`build`](#api-build).
 
 :::{note}
 Importing `compile` by name hides Python's built-in function of the same

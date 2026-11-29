@@ -22,15 +22,16 @@ python -m unittest tests.test_app.TestExample1             # one test class
 python -m unittest tests.test_app.TestExample1.test_compile  # one test
 ```
 
-`test_variables`, `test_model`, and `test_model_description` are pure-Python unit tests (fast, no compiler).
+`test_variables`, `test_model`, `test_model_description`, and `test_cmake_args` are pure-Python unit tests (fast, no compiler).
 `test_app` is heavier: its `test_compile*` / `test_compile_and_simulate` cases invoke CMake + a C compiler to build a real FMU and validate/simulate it with `fmpy`, so they require a working C toolchain and download ONNX Runtime on first run.
+`test_mingw` builds FMUs on Windows with MinGW-w64 (`--generator "MinGW Makefiles"`) and skips unless a 64-bit MinGW-w64 `gcc` and `mingw32-make` are on `PATH` (put them at the *end* of `PATH` so the Python environment's `cmake` wins). Set `ONNX2FMU_TEST_ORT_VERSION` to build with another ONNX Runtime release than the default, e.g. when the default cannot be downloaded and the matching archive is already in the cache.
 
 Build an FMU from the CLI (the package installs an `onnx2fmu` entry point):
 
 ```bash
-onnx2fmu build <model.onnx> <modelDescription.json> <target_folder> [--fmi-platform ...] [--cmake-config Debug|Release]
+onnx2fmu build <model.onnx> <modelDescription.json> <target_folder> [--fmi-platform ...] [--cmake-config Debug|Release] [--generator ...]
 onnx2fmu generate <model.onnx> <modelDescription.json> [target_folder]   # code only, no compile
-onnx2fmu compile <target_folder> <modelDescription.json> [--fmi-platform ...]
+onnx2fmu compile <target_folder> <modelDescription.json> [--fmi-platform ...] [--generator ...]
 onnx2fmu version
 ```
 
@@ -54,7 +55,7 @@ ONNX2FMU turns an ONNX model + a JSON model description into a co-simulation FMU
 
 The whole Python side exists to produce a single `context` dict that gets rendered into templates. The data flow:
 
-1. **`app.py`** — Typer CLI. `generate` loads the ONNX model and JSON description, builds the context, scaffolds the FMU folder, and renders every template in `template/` through Jinja2. `compile` shells out to `cmake` (configure + build) and zips the result into a `.fmu`. `build` = `generate` then `compile`. `build()` can also be imported and called directly from a training script.
+1. **`app.py`** — Typer CLI. `generate` loads the ONNX model and JSON description, builds the context, scaffolds the FMU folder, and renders every template in `template/` through Jinja2. `compile` shells out to `cmake` (configure + build, with the configure arguments built by `_cmake_configure_args`) and zips the result into a `.fmu`; on Windows it uses the Visual Studio 2022 generator unless `--generator` (e.g. `"MinGW Makefiles"`) says otherwise. `build` = `generate` then `compile`. `build()` can also be imported and called directly from a training script.
 2. **`model_description.py`** — `ModelDescription` validates the JSON against the actual ONNX graph: every declared input/output `name` and feedback state `nameIn`/`nameOut` must match a graph node, and feedback state `nameIn`/`nameOut` node shapes must agree. The deprecated `locals` key is accepted as an alias of `feedbackStates` (with a `FutureWarning`). It reads node shapes from the ONNX graph and instantiates `Input`/`Output`/`FeedbackState` variable objects, injecting the shape and FMI version into each.
 3. **`variables.py`** — `VariableFactory` and its `Input`/`Output`/`FeedbackState` subclasses. Each variable expands its tensor `shape` into a flat list of FMI **scalar** variables (`scalarValues`), one per tensor element, with per-element names, optional `labels`, and broadcast `start` values. `causality` is derived from the class name for `Input`/`Output`. `FeedbackState` is special: it wires an output node back into an input node on the next step, carries both `nameIn`/`nameOut`, and is emitted with FMI `causality="local"`. Terminology: "feedback state" (this mechanism) and "continuous state" (a Model Exchange state, an input targeted by an output's `derivativeOf`) are ONNX2FMU/FMI concepts; "local" only ever means the FMI causality attribute.
 4. **`model.py`** — `Model` aggregates the variable contexts, assigns sequential FMI `valueReference`s to every scalar, generates the GUID/timestamps, and emits the final context dict consumed by the templates.

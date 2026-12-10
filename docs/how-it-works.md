@@ -128,10 +128,10 @@ its licence is not allowed in your organisation, you can compile with
 
 2. Make sure the `bin` folder of the toolchain is at the **end** of `PATH`.
    Some distributions, WinLibs among them, ship their own `cmake.exe`. It must
-   not hide the CMake that is installed with the Python package: a bundled
-   CMake has been reported to fail the ONNX Runtime download with an SSL
-   error. `where cmake` must list the Python environment first, and
-   `where gcc` must list the MinGW-w64 `bin` folder.
+   not hide the CMake that is installed with the Python package: the CMake
+   bundled with WinLibs fails the ONNX Runtime download with an SSL
+   certificate error. `where cmake` must list the Python environment first,
+   and `where gcc` must list the MinGW-w64 `bin` folder.
 
 3. Choose the MinGW generator when you build:
 

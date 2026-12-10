@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Visual Studio builds passed is dropped for the same reason.
 - The ONNX Runtime headers are included as system headers, so the strict
   warning flags no longer apply to them.
+- The generated `config.h` defines the SAL macro `_Return_type_success_` for
+  Windows compilers other than MSVC. The ONNX Runtime 1.21 header, which is the
+  default release, uses it without defining it, so it did not compile with
+  MinGW-w64.
 - `ortUtils.c` and the generated `model.c` no longer cast between function and
   object pointers, and link `shlwapi` through CMake as well as the MSVC
   `#pragma comment`, which GCC ignores. MinGW-w64 builds do not use `-Werror`.

@@ -92,6 +92,18 @@ class TestApp(unittest.TestCase):
                 [f.name for f in target_path.iterdir() if not f.is_file()]
             )
 
+    def test_config_header_defines_sal_macro_before_ort_header(self):
+        # The ONNX Runtime 1.21 header uses _Return_type_success_ whenever
+        # _WIN32 is defined but defines it only for MSVC, so it does not
+        # compile with MinGW-w64 unless config.h defines the macro first
+        # (issue #65).
+        template = Path(__file__).resolve().parent.parent \
+            / "onnx2fmu" / "template" / "config.h"
+        text = template.read_text(encoding="utf-8")
+        shim = text.index("#define _Return_type_success_(expr)")
+        ort_header = text.index('#include "onnxruntime_c_api.h"')
+        self.assertLess(shim, ort_header)
+
 
 class TestExample1(unittest.TestCase):
 

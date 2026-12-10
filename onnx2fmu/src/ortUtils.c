@@ -15,7 +15,11 @@
 #include <windows.h>
 #include <wchar.h>
 #include <shlwapi.h>
+// MSVC links shlwapi through this pragma. GCC (MinGW-w64) ignores it, so
+// CMakeLists.txt links shlwapi explicitly.
+#ifdef _MSC_VER
 #pragma comment(lib, "shlwapi.lib")
+#endif
 #else
 #include <dlfcn.h>
 #endif
@@ -53,10 +57,15 @@ static int getOwnLibraryDirectory(char* buffer, size_t bufferSize) {
     DWORD len;
     char* lastSep;
     size_t dirLen;
+    // A union avoids a direct function-to-object pointer cast, which ISO C
+    // forbids (GCC reports it with -Wpedantic).
+    union { void (*fn)(void); LPCSTR addr; } self;
+
+    self.fn = (void (*)(void))&getOwnLibraryDirectory;
 
     if (!GetModuleHandleExA(
             GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            (LPCSTR)&getOwnLibraryDirectory,
+            self.addr,
             &hModule)) {
         return 0;
     }
@@ -127,21 +136,23 @@ static void* loadOrtLibrary(ModelInstance* comp, OrtGetApiBaseFn* outFn) {
 #ifdef _WIN32
     {
         HMODULE handle = LoadLibraryExA(path, NULL, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-        FARPROC sym;
+        // A union avoids a direct cast between two unrelated function pointer
+        // types, which GCC (MinGW-w64) reports with -Wcast-function-type.
+        union { FARPROC proc; OrtGetApiBaseFn fn; } sym;
 
         if (!handle) {
             logError(comp, "Failed to load private ONNX Runtime library: %s", path);
             return NULL;
         }
 
-        sym = GetProcAddress(handle, "OrtGetApiBase");
-        if (!sym) {
+        sym.proc = GetProcAddress(handle, "OrtGetApiBase");
+        if (!sym.proc) {
             logError(comp, "Failed to resolve OrtGetApiBase in %s", path);
             FreeLibrary(handle);
             return NULL;
         }
 
-        *outFn = (OrtGetApiBaseFn)sym;
+        *outFn = sym.fn;
         return (void*)handle;
     }
 #else

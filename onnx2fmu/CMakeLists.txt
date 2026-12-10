@@ -7,7 +7,9 @@ FUNCTION(cat IN_FILE OUT_FILE)
   file(APPEND ${OUT_FILE} "${CONTENTS}")
 ENDFUNCTION()
 
-project (ONNX2FMU)
+# Every source file is C. Enabling only C also means that a toolchain without a
+# working C++ compiler (for example a minimal MinGW-w64 install) still builds.
+project (ONNX2FMU C)
 
 # Set default FMI version to 2
 set(FMI_VERSION 2 CACHE STRING "FMI Version")
@@ -26,6 +28,28 @@ if (NOT FMI_ARCHITECTURE)
   endif ()
 endif ()
 
+# MinGW has no equivalent of the Visual Studio "-A" flag: the installed compiler
+# alone decides the bit size of the binary. Stop early if it disagrees with the
+# requested FMI architecture, instead of packaging a 64-bit DLL in a "win32" FMU
+# (or the other way round), which an FMI importer then fails to load without a
+# clear reason.
+if (MINGW)
+  if ("${FMI_ARCHITECTURE}" STREQUAL "x86")
+    set(EXPECTED_POINTER_SIZE 4)
+  else ()
+    set(EXPECTED_POINTER_SIZE 8)
+  endif ()
+  if (NOT CMAKE_SIZEOF_VOID_P EQUAL EXPECTED_POINTER_SIZE)
+    math(EXPR EXPECTED_BITS "${EXPECTED_POINTER_SIZE} * 8")
+    math(EXPR COMPILER_BITS "${CMAKE_SIZEOF_VOID_P} * 8")
+    message(FATAL_ERROR
+      "FMI architecture ${FMI_ARCHITECTURE} needs a ${EXPECTED_BITS}-bit "
+      "compiler, but ${CMAKE_C_COMPILER} is ${COMPILER_BITS}-bit. Use a "
+      "${EXPECTED_BITS}-bit MinGW-w64 toolchain, or choose another FMI platform."
+    )
+  endif ()
+endif ()
+
 if (MSVC)
   add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
   # Minimum supported MSVC version is 1800 = Visual Studio 12.0/2013
@@ -36,7 +60,7 @@ if (MSVC)
 endif ()
 
 # hide internal functions
-if (UNIX AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
+if (UNIX AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
   set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fvisibility=hidden")
 endif()
 
@@ -247,7 +271,9 @@ endif ()
 # metadata, so it can never collide with another copy of ONNX Runtime already
 # loaded by the FMI importer or another FMU in the same process.
 # See https://github.com/HyRES-FBK/onnx2fmu/issues/53.
-include_directories(${CMAKE_CURRENT_BINARY_DIR}/${ONNXRUNTIME}/include)
+# The headers are a SYSTEM include so that the strict warning flags below do not
+# apply to code we do not own (older ONNX Runtime headers trigger -Wpedantic).
+include_directories(SYSTEM ${CMAKE_CURRENT_BINARY_DIR}/${ONNXRUNTIME}/include)
 
 # Add only the library
 add_library(${TARGET_NAME} SHARED
@@ -266,8 +292,18 @@ target_compile_definitions(${TARGET_NAME} PRIVATE
 
 if (MSVC)
   target_compile_options(${TARGET_NAME} PRIVATE /W4 /WX)
+elseif (MINGW)
+  # No -Werror here: users bring their own MinGW-w64 toolchain, and a newer GCC
+  # must not turn a new warning into a failed build.
+  target_compile_options(${TARGET_NAME} PRIVATE -Wall -Wextra -Wpedantic)
 else()
   target_compile_options(${TARGET_NAME} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+# model.c and ortUtils.c use the shlwapi path functions. MSVC links it through
+# a #pragma comment, which GCC ignores, so link it explicitly on Windows.
+if (WIN32)
+  target_link_libraries(${TARGET_NAME} PRIVATE shlwapi)
 endif()
 
 if (CMAKE_C_COMPILER_ID STREQUAL "GNU")
@@ -294,6 +330,14 @@ set_target_properties(${TARGET_NAME} PROPERTIES
     BUILD_WITH_INSTALL_RPATH TRUE
 )
 
+# MinGW-w64 writes an import library (lib<model>.dll.a) next to the DLL. Nothing
+# links against it, so keep it out of the FMU by sending it to a separate folder.
+if (MINGW)
+  set(ARCHIVE_DIR "${CMAKE_CURRENT_BINARY_DIR}/implib")
+else ()
+  set(ARCHIVE_DIR "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}")
+endif ()
+
 set_target_properties(${TARGET_NAME} PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY         "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG   "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}"
@@ -301,9 +345,9 @@ set_target_properties(${TARGET_NAME} PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY         "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}"
     LIBRARY_OUTPUT_DIRECTORY_DEBUG   "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}"
     LIBRARY_OUTPUT_DIRECTORY_RELEASE "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}"
-    ARCHIVE_OUTPUT_DIRECTORY         "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}"
-    ARCHIVE_OUTPUT_DIRECTORY_DEBUG   "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}"
-    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${FMU_BUILD_DIR}/binaries/${FMI_PLATFORM}"
+    ARCHIVE_OUTPUT_DIRECTORY         "${ARCHIVE_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY_DEBUG   "${ARCHIVE_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${ARCHIVE_DIR}"
 )
 
 set_target_properties(${TARGET_NAME} PROPERTIES PREFIX "")

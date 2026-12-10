@@ -153,6 +153,89 @@ CMAKE_CONFIGURE_TIMEOUT = 600
 CMAKE_BUILD_TIMEOUT = 1800
 
 
+# The CMake generator used on Windows when the user does not choose one.
+DEFAULT_WINDOWS_GENERATOR = 'Visual Studio 17 2022'
+
+
+def _is_visual_studio(generator: str) -> bool:
+    """Whether `generator` is one of CMake's Visual Studio generators."""
+    return generator.startswith('Visual Studio')
+
+
+def _cmake_configure_args(
+    *,
+    target_folder: Path,
+    build_dir: Path,
+    model_name: str,
+    fmi_version: int,
+    onnx_runtime_version: Union[str, None],
+    fmi_platform: str,
+    fmi_architecture: Union[str, None],
+    fmi_system: str,
+    generator: str,
+    cmake_config: str,
+) -> list:
+    """Build the arguments of the CMake configure step.
+
+    `generator` is the CMake generator chosen by the user. If empty, Windows
+    builds use `DEFAULT_WINDOWS_GENERATOR` and other platforms use the CMake
+    default. The Visual Studio specific arguments (`-A`, `/Wv:18`) apply only to
+    Visual Studio generators. Any other generator (for example
+    "MinGW Makefiles") reads the target architecture from its compiler and
+    ignores `cmake --build --config`, so the build type is set here.
+    """
+    cmake_args = [
+        '-S', str(target_folder),
+        '-B', str(build_dir),
+        '-D', f'MODEL_NAME={model_name}',
+        '-D', f'FMI_VERSION={fmi_version}',
+    ]
+
+    if onnx_runtime_version:
+        cmake_args += ['-D', f'LATEST_RELEASE_TAG={onnx_runtime_version}']
+
+    if fmi_architecture:
+        cmake_args += ['-D', f'FMI_ARCHITECTURE={fmi_architecture}']
+
+    if not generator and fmi_system == 'windows':
+        generator = DEFAULT_WINDOWS_GENERATOR
+
+    if generator:
+        cmake_args += ['-G', generator]
+
+    if fmi_system == 'windows':
+
+        if _is_visual_studio(generator):
+
+            if fmi_architecture == 'x86':
+                cmake_args += ['-A', 'Win32']
+            elif fmi_architecture == 'x86_64':
+                cmake_args += ['-A', 'x64']
+
+            # Add /Wv:18 flag for MSVC
+            cmake_args += ['-DCMAKE_C_FLAGS=/Wv:18']
+
+    elif fmi_platform == 'aarch64-linux':
+
+        toolchain_file = PARENT_DIR / 'aarch64-linux-toolchain.cmake'
+        cmake_args += ['-D', f'CMAKE_TOOLCHAIN_FILE={ toolchain_file }']
+
+    elif fmi_platform == 'x86_64-darwin':
+
+        cmake_args += ['-D', 'CMAKE_OSX_ARCHITECTURES=x86_64']
+
+    elif fmi_platform == 'aarch64-darwin':
+
+        cmake_args += ['-D', 'CMAKE_OSX_ARCHITECTURES=arm64']
+
+    if generator and not _is_visual_studio(generator):
+        # Single-configuration generators (Makefiles, Ninja) take the build
+        # type at configure time and ignore `cmake --build --config`.
+        cmake_args += ['-D', f'CMAKE_BUILD_TYPE={cmake_config}']
+
+    return cmake_args
+
+
 def _run_cmake(args: list, timeout: int) -> None:
     """Run a cmake command, capturing its output instead of inheriting the
     parent's stdout/stderr.
@@ -214,7 +297,15 @@ def compile(
         str,
         typer.Option(help="The CMake build config.",
                      autocompletion=cmake_configurations)
-    ] = "Release"
+    ] = "Release",
+    generator: Annotated[
+        str,
+        typer.Option(
+            help="The CMake generator, for example 'MinGW Makefiles'. If " +
+            "empty, Windows uses 'Visual Studio 17 2022' and the other " +
+            "platforms use the CMake default."
+        )
+    ] = ""
 ) -> None:
     """Compile the project defined in `target_folder`."""
     if type(target_folder) is str:
@@ -244,47 +335,18 @@ def compile(
         build_dir.mkdir(exist_ok=True)
 
     # Declare CMake arguments
-    cmake_args = [
-        '-S', str(target_folder),
-        '-B', str(build_dir),
-        '-D', f'MODEL_NAME={model_name}',
-        '-D', f'FMI_VERSION={int(float(model_description["FMIVersion"]))}',
-    ]
-
-    onnx_runtime_version = model_description.get("onnxRuntimeVersion", None)
-    if onnx_runtime_version:
-        cmake_args += ['-D', f'LATEST_RELEASE_TAG={onnx_runtime_version}']
-
-    if fmi_architecture:
-        cmake_args += ['-D', f'FMI_ARCHITECTURE={fmi_architecture}']
-
-    if fmi_system == 'windows':
-
-        cmake_args += ['-G', 'Visual Studio 17 2022']
-
-        if fmi_architecture == 'x86':
-            cmake_args += ['-A', 'Win32']
-        elif fmi_architecture == 'x86_64':
-            cmake_args += ['-A', 'x64']
-
-        # Add /Wv:18 flag for MSVC
-        cmake_args += [
-            '-DCMAKE_C_FLAGS=/Wv:18',
-            '-DCMAKE_CXX_FLAGS=/Wv:18'
-        ]
-
-    elif fmi_platform == 'aarch64-linux':
-
-        toolchain_file = PARENT_DIR / 'aarch64-linux-toolchain.cmake'
-        cmake_args += ['-D', f'CMAKE_TOOLCHAIN_FILE={ toolchain_file }']
-
-    elif fmi_platform == 'x86_64-darwin':
-
-        cmake_args += ['-D', 'CMAKE_OSX_ARCHITECTURES=x86_64']
-
-    elif fmi_platform == 'aarch64-darwin':
-
-        cmake_args += ['-D', 'CMAKE_OSX_ARCHITECTURES=arm64']
+    cmake_args = _cmake_configure_args(
+        target_folder=target_folder,
+        build_dir=build_dir,
+        model_name=model_name,
+        fmi_version=int(float(model_description["FMIVersion"])),
+        onnx_runtime_version=model_description.get("onnxRuntimeVersion", None),
+        fmi_platform=fmi_platform,
+        fmi_architecture=fmi_architecture,
+        fmi_system=fmi_system,
+        generator=generator,
+        cmake_config=cmake_config,
+    )
 
     # Declare CMake build arguments
     cmake_build_args = [
@@ -340,7 +402,15 @@ def build(
         str,
         typer.Option(help="The CMake build config.",
                      autocompletion=cmake_configurations)
-    ] = "Release"
+    ] = "Release",
+    generator: Annotated[
+        str,
+        typer.Option(
+            help="The CMake generator, for example 'MinGW Makefiles'. If " +
+            "empty, Windows uses 'Visual Studio 17 2022' and the other " +
+            "platforms use the CMake default."
+        )
+    ] = ""
 ) -> None:
     """Build the FMU."""
     # Generate the FMU
@@ -356,7 +426,8 @@ def build(
         model_description_path=model_description_path,
         destination=destination,
         fmi_platform=fmi_platform,
-        cmake_config=cmake_config
+        cmake_config=cmake_config,
+        generator=generator
     )
 
 

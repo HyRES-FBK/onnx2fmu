@@ -1,6 +1,16 @@
 #ifndef config_h
 #define config_h
 
+// Some ONNX Runtime headers (for example 1.21) use the SAL macro
+// _Return_type_success_ whenever _WIN32 is defined, but define the SAL macros
+// only when _MSC_VER is not defined, and leave out this one. A Windows compiler
+// that is not MSVC (MinGW-w64) then fails on the header itself. Newer releases
+// test _MSC_VER for it. The macro is a hint for static analysis only, so an
+// empty one is correct. This must come before the ONNX Runtime header.
+#if defined(_WIN32) && !defined(_MSC_VER) && !defined(_Return_type_success_)
+#define _Return_type_success_(expr)
+#endif
+
 #include "onnxruntime_c_api.h"
 
 // define class name and unique id

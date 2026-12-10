@@ -10,7 +10,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shlwapi.h>
+// MSVC links shlwapi through this pragma. GCC (MinGW-w64) ignores it, so
+// CMakeLists.txt links shlwapi explicitly.
+#ifdef _MSC_VER
 #pragma comment(lib, "shlwapi.lib")
+#endif
 #endif
 
 #define MAX_PATH_LENGTH 4096

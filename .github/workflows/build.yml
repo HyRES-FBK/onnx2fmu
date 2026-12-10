@@ -88,6 +88,7 @@ jobs:
           python -m unittest tests.test_app.TestExample2
           python -m unittest tests.test_app.TestExample3
           python -m unittest tests.test_app.TestExample4
+          python -m unittest tests.test_cosimulation
 
       # The Windows runner image ships MinGW-w64. Check for it first: without
       # it the MinGW tests would skip instead of fail.

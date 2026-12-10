@@ -18,19 +18,26 @@
     "outputs": [
         {
             "name": "x",
-            "description": "The state of the system at time t+1."
+            "description": "The state of the system at time t+1.",
+            "start": [
+                0.0,
+                0.0,
+                0.0
+            ]
         }
     ],
     "feedbackStates": [
         {
             "nameIn": "X",
             "nameOut": "X1",
-            "description": "The history of states from t-N to t."
+            "description": "The history of states from t-N to t.",
+            "initial": "exact"
         },
         {
             "nameIn": "U",
             "nameOut": "U1",
-            "description": "The history of control variables frmo t-N to t-1.",
+            "description": "The history of control variables from t-N to t-1.",
+            "initial": "exact",
             "start": [
                 0.0,
                 0.0,

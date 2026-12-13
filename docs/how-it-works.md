@@ -77,10 +77,23 @@ static C sources, the CMake project and your ONNX model, renamed to
 This is what `onnx2fmu compile` does. It calls CMake twice, once to configure
 and once to build.
 
+(fetch-onnx-runtime)=
 ### 5. Fetch ONNX Runtime
 
 During configuration, CMake downloads a pinned release of
-[ONNX Runtime](https://onnxruntime.ai/) for the target platform. The archive
+[ONNX Runtime](https://onnxruntime.ai/) for the target platform: 1.32.0, or
+the release that `onnxRuntimeVersion` in the model description names.
+ONNX Runtime no longer publishes prebuilt archives for two of the
+[target platforms](reference/cli.md#target-platforms), so by default they
+get the last release that has one:
+
+| Platform | Default release |
+|---|---|
+| `x86-windows` | 1.22.1 |
+| `x86_64-darwin` | 1.23.2 |
+| any other | 1.32.0 |
+
+The configure output prints the release it uses. The archive
 is cached (in `/tmp/onnxruntime` on Linux and macOS, in
 `%LOCALAPPDATA%\onnxruntime` on Windows), so only the first build needs the
 network.

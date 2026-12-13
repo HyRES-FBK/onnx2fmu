@@ -148,8 +148,17 @@ SET(SOURCES
   src/ortUtils.c
 )
 
-# Manually set the latest release tag
-set (LATEST_RELEASE_TAG "1.21.0" CACHE STRING "Latest ONNX Runtime release tag to download")
+# The ONNX Runtime release to download. Empty means the default release for the
+# target platform, chosen below. The model description's "onnxRuntimeVersion"
+# sets it explicitly.
+set (LATEST_RELEASE_TAG "" CACHE STRING "ONNX Runtime release tag to download (empty: the default for the target platform)")
+
+# The release pinned by ONNX2FMU.
+set (ONNXRUNTIME_DEFAULT_RELEASE_TAG "1.32.0")
+# ONNX Runtime stopped publishing prebuilt archives for some platforms. These
+# are the last releases that have one, used as their default instead.
+set (ONNXRUNTIME_WIN_X86_RELEASE_TAG "1.22.1")
+set (ONNXRUNTIME_OSX_X86_64_RELEASE_TAG "1.23.2")
 
 # Detect the operating system for onnxruntime download
 if (WIN32)
@@ -170,6 +179,17 @@ elseif (UNIX)
 else ()
   message(FATAL_ERROR "Unknown operating system")
 endif ()
+
+if (NOT LATEST_RELEASE_TAG)
+  if ("${ONNXRUNTIME_OS}-${FMI_ARCHITECTURE}" STREQUAL "win-x86")
+    set(LATEST_RELEASE_TAG ${ONNXRUNTIME_WIN_X86_RELEASE_TAG})
+  elseif ("${ONNXRUNTIME_OS}-${FMI_ARCHITECTURE}" STREQUAL "osx-x86_64")
+    set(LATEST_RELEASE_TAG ${ONNXRUNTIME_OSX_X86_64_RELEASE_TAG})
+  else ()
+    set(LATEST_RELEASE_TAG ${ONNXRUNTIME_DEFAULT_RELEASE_TAG})
+  endif ()
+endif ()
+message(STATUS "ONNX Runtime release: ${LATEST_RELEASE_TAG}")
 
 # Set the onnxruntime directory name
 set(ONNXRUNTIME onnxruntime-${ONNXRUNTIME_OS}-${FMI_ARCHITECTURE}-${LATEST_RELEASE_TAG})
@@ -419,8 +439,8 @@ add_custom_command(TARGET ${TARGET_NAME} POST_BUILD COMMAND ${CMAKE_COMMAND} -E 
 #
 # The official release ships the library as one real file plus version
 # symlinks (e.g. libonnxruntime.so and libonnxruntime.so.1 ->
-# libonnxruntime.so.1.21.0 on Linux). Copying every match while dereferencing
-# the symlinks would bundle the ~20 MB library three times, so we ship it
+# libonnxruntime.so.1.32.0 on Linux). Copying every match while dereferencing
+# the symlinks would bundle the ~34 MB library three times, so we ship it
 # exactly once, under its new private name.
 set (TEMP_LIB ${CMAKE_CURRENT_BINARY_DIR}/${ONNXRUNTIME}/lib)
 

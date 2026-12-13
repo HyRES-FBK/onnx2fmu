@@ -39,6 +39,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The pinned ONNX Runtime release is now 1.32.0 (it was 1.21.0). ONNX Runtime
+  no longer publishes prebuilt archives for 32-bit Windows (since 1.23) or for
+  Intel Macs (since 1.24). Without `onnxRuntimeVersion`, those two platforms
+  use the last release that has one instead: 1.22.1 for `x86-windows`, 1.23.2
+  for `x86_64-darwin`. `onnxRuntimeVersion` still overrides the release on
+  every platform. On Linux the bundled library now needs glibc 2.28 or newer
+  (1.21.0 needed 2.27), and it is larger (34 MB instead of 20 MB for
+  `x86_64-linux`).
 - The CMake project now enables the C language only, so a toolchain without a
   C++ compiler can build FMUs. The `-DCMAKE_CXX_FLAGS=/Wv:18` argument that
   Visual Studio builds passed is dropped for the same reason.

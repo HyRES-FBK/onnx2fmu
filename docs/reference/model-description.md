@@ -55,7 +55,7 @@ read [](../concepts.md) first.
 | `FMUType` | no | List with `"CoSimulation"`, `"ModelExchange"`, or both. Defaults to `["CoSimulation"]`. |
 | `defaultExperiment` | no | The FMI `DefaultExperiment`: start time, stop time and step size. See [Step size](#md-step-size). |
 | `fixedInternalStepSize` | no | FMI 3.0 only. The internal step of a Co-Simulation FMU. See [Step size](#md-step-size). |
-| `onnxRuntimeVersion` | no | ONNX Runtime release to bundle, for example `"1.21.0"`. Defaults to the release pinned by ONNX2FMU. |
+| `onnxRuntimeVersion` | no | ONNX Runtime release to bundle, for example `"1.32.0"`. Defaults to the release pinned by ONNX2FMU (see [Fetch ONNX Runtime](#fetch-onnx-runtime)). |
 
 `locals` is a deprecated alias of `feedbackStates`. It still works and prints
 a warning. Using both keys in the same file is an error.

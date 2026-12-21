@@ -52,7 +52,8 @@ class TestVariablesFactory(unittest.TestCase):
             "variability": "continuous",
             "fmiVersion": "2.0",
             "vType": FMI2TYPES[TensorProto.FLOAT],
-            "scalarValues": [{"name": "x_0", "label": "", "start": "1.0"}],
+            "scalarValues": [{"name": "x_0", "label": "", "start": "1.0",
+                              "unit": "", "displayUnit": ""}],
             "start": "1.0"
         }
         for k in v.generateContext():

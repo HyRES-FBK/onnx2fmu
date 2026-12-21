@@ -761,5 +761,64 @@ class TestVanDerPolME(unittest.TestCase):
         self._simulate_and_compare("3.0")
 
 
+class TestVanDerPolUnits(unittest.TestCase):
+    """Build the Van der Pol FMU with units on its state and derivative,
+    and validate it with fmpy (FMI 2.0 and 3.0)."""
+
+    def setUp(self):
+        self.model_name = "VanDerPolUnits"
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="onnx2fmu_test_units_"))
+        self.addCleanup(shutil.rmtree, self.tmpdir, ignore_errors=True)
+        self.model_path = self.tmpdir / "model.onnx"
+        onnx_save(_build_van_der_pol_onnx(), self.model_path)
+        self.model_description = {
+            "name": self.model_name,
+            "description": "Van der Pol oscillator with units",
+            "FMUType": ["ModelExchange", "CoSimulation"],
+            "unitDefinitions": [
+                {"name": "m", "baseUnit": {"m": 1},
+                 "displayUnits": [{"name": "mm", "factor": 1000}]},
+                {"name": "m/s", "baseUnit": {"m": 1, "s": -1}},
+            ],
+            "inputs": [
+                {"name": "x", "start": [2.0, 0.0], "unit": ["m", "m/s"],
+                 "displayUnit": ["mm", None]},
+            ],
+            "outputs": [
+                {"name": "dx", "derivativeOf": "x", "unit": ["m/s", "m/s2"]},
+            ],
+        }
+
+    def _build_and_validate(self, fmi_version):
+        description = dict(self.model_description, FMIVersion=fmi_version)
+        description_path = self.tmpdir / f"description_{fmi_version}.json"
+        description_path.write_text(json.dumps(description))
+        target_path = self.tmpdir / f"target_{fmi_version}"
+        generate(model_path=self.model_path,
+                 model_description_path=description_path,
+                 target_folder=target_path)
+        compile(target_folder=target_path,
+                model_description_path=description_path,
+                cmake_config="Debug",
+                destination=self.tmpdir)
+        fmu_path = self.tmpdir / f"{self.model_name}.fmu"
+        results = validate_fmu(fmu_path)
+        self.assertEqual(len(results), 0, results)
+        md = read_model_description(fmu_path)
+        self.assertEqual([u.name for u in md.unitDefinitions],
+                         ["m", "m/s", "s", "m/s2"])
+        variables = {v.name: v for v in md.modelVariables}
+        self.assertEqual(variables["time"].unit, "s")
+        self.assertEqual(variables["x_0"].unit, "m")
+        self.assertEqual(variables["x_0"].displayUnit, "mm")
+        self.assertEqual(variables["dx_1"].unit, "m/s2")
+
+    def test_compile_and_validate_fmi2(self):
+        self._build_and_validate("2.0")
+
+    def test_compile_and_validate_fmi3(self):
+        self._build_and_validate("3.0")
+
+
 if __name__ == "__main__":
     unittest.main()

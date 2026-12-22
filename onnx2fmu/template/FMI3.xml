@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
+{#- The unit and displayUnit attributes of one scalar variable. #}
+{%- macro units(scalar) %}{% if scalar.unit %} unit="{{ scalar.unit|e }}"{% endif %}{% if scalar.displayUnit %} displayUnit="{{ scalar.displayUnit|e }}"{% endif %}{% endmacro %}
 <fmiModelDescription
   fmiVersion="3.0"
   modelName="{{ name }}"
@@ -22,6 +24,26 @@
     canReturnEarlyAfterIntermediateUpdate="{{ canReturnEarlyAfterIntermediateUpdate|lower }}"
     fixedInternalStepSize="{{ fixedInternalStepSize }}"/>
   {%- endif %}
+  {#- FMI 3.0.2, section 2.4.3. Never empty, since time is in seconds; an empty
+      list must not be present. #}
+  {%- if unitDefinitions %}
+  <UnitDefinitions>
+    {%- for unit in unitDefinitions %}
+    {%- if unit.baseUnit is none and not unit.displayUnits %}
+    <Unit name="{{ unit.name|e }}"/>
+    {%- else %}
+    <Unit name="{{ unit.name|e }}">
+      {%- if unit.baseUnit is not none %}
+      <BaseUnit{% for key, value in unit.baseUnit.items() %} {{ key }}="{{ value }}"{% endfor %}/>
+      {%- endif %}
+      {%- for displayUnit in unit.displayUnits %}
+      <DisplayUnit name="{{ displayUnit.name|e }}"{% for key, value in displayUnit.attributes.items() %} {{ key }}="{{ value }}"{% endfor %}/>
+      {%- endfor %}
+    </Unit>
+    {%- endif %}
+    {%- endfor %}
+  </UnitDefinitions>
+  {%- endif %}
 
   <LogCategories>
     <Category name="logEvents" description="Log events"/>
@@ -31,15 +53,15 @@
   <DefaultExperiment startTime="{{ startTime }}" stopTime="{{ stopTime }}" stepSize="{{ stepSize }}"/>
 
   <ModelVariables>
-    <Float64 name="time" valueReference="0" causality="independent" variability="continuous" description="Simulation time"/>
+    <Float64 name="time" valueReference="0" causality="independent" variability="continuous" description="Simulation time" unit="s"/>
     {%- for input in inputs %}
     {%- for scalar in input.scalarValues %}
-    <{{ input.vType.FMIType }} name="{{ scalar.name }}" valueReference="{{ scalar.valueReference }}" causality="{{ input.causality }}" variability="{{ input.variability }}"{% if input.initial %} initial="{{ input.initial }}"{% endif %} description="{%if scalar.label %}{{ scalar.label }}{% else %}{{ input.description }}{% endif %}" start="{{ scalar.start }}"/>
+    <{{ input.vType.FMIType }} name="{{ scalar.name }}" valueReference="{{ scalar.valueReference }}" causality="{{ input.causality }}" variability="{{ input.variability }}"{% if input.initial %} initial="{{ input.initial }}"{% endif %} description="{%if scalar.label %}{{ scalar.label }}{% else %}{{ input.description }}{% endif %}" start="{{ scalar.start }}"{{ units(scalar) }}/>
     {%- endfor %}
     {%- endfor %}
     {%- for output in outputs %}
     {%- for scalar in output.scalarValues %}
-    <{{ output.vType.FMIType }} name="{{ scalar.name }}" valueReference="{{ scalar.valueReference }}" causality="{{ output.causality }}" variability="{{ output.variability }}"{% if output.initial %} initial="{{ output.initial }}"{% endif %}{% if scalar.stateValueReference is defined %} derivative="{{ scalar.stateValueReference }}"{% endif %} description="{%if scalar.label %}{{ scalar.label }}{% else %}{{ output.description }}{% endif %}"/>
+    <{{ output.vType.FMIType }} name="{{ scalar.name }}" valueReference="{{ scalar.valueReference }}" causality="{{ output.causality }}" variability="{{ output.variability }}"{% if output.initial %} initial="{{ output.initial }}"{% endif %}{% if scalar.stateValueReference is defined %} derivative="{{ scalar.stateValueReference }}"{% endif %} description="{%if scalar.label %}{{ scalar.label }}{% else %}{{ output.description }}{% endif %}"{{ units(scalar) }}/>
     {%- endfor %}
     {%- endfor %}
     {#- Only an initial="exact" feedback state, which an importer may set before
@@ -47,7 +69,7 @@
         initial="calculated" variables. #}
     {%- for feedbackState in feedbackStates %}
     {%- for scalar in feedbackState.scalarValues %}
-    <{{ feedbackState.vType.FMIType }} name="{{ scalar.name }}" valueReference="{{ scalar.valueReference }}" causality="{{ feedbackState.causality }}" variability="{{ feedbackState.variability }}" initial="{{ feedbackState.initial }}"{% if feedbackState.initial == "exact" %} start="{{ scalar.start }}"{% endif %} description="{%if scalar.label %}{{ scalar.label }}{% else %}{{ feedbackState.description }}{% endif %}"/>
+    <{{ feedbackState.vType.FMIType }} name="{{ scalar.name }}" valueReference="{{ scalar.valueReference }}" causality="{{ feedbackState.causality }}" variability="{{ feedbackState.variability }}" initial="{{ feedbackState.initial }}"{% if feedbackState.initial == "exact" %} start="{{ scalar.start }}"{% endif %} description="{%if scalar.label %}{{ scalar.label }}{% else %}{{ feedbackState.description }}{% endif %}"{{ units(scalar) }}/>
     {%- endfor %}
     {%- endfor %}
   </ModelVariables>

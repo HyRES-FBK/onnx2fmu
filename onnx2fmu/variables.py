@@ -4,6 +4,7 @@ from typing import Union
 from onnx import TensorProto
 
 from onnx2fmu.config import FMI2TYPES, FMI3TYPES, FMI_VERSIONS
+from onnx2fmu.units import UNIT_FMI_TYPES, UnitValue, expandUnits
 
 
 CONTINUOUS = "continuous"
@@ -22,7 +23,9 @@ class VariableFactory:
                  fmiVersion: str = "2.0",
                  vType: TensorProto.DataType = TensorProto.FLOAT,
                  labels: None | list[str] = None,
-                 start: Union[str, int, float, list] = "1.0"
+                 start: Union[str, int, float, list] = "1.0",
+                 unit: UnitValue = None,
+                 displayUnit: UnitValue = None
                  ) -> None:
         self._setName(name=name)
         self._setShape(shape=shape)
@@ -33,6 +36,7 @@ class VariableFactory:
         self._setCausality()
         self._setStartValues(start=start)
         self._setLabels(labels=labels)
+        self._setUnits(unit=unit, displayUnit=displayUnit)
         self._initializeScalarValues()
 
         self._context_variables = [
@@ -106,11 +110,35 @@ class VariableFactory:
         else:
             raise TypeError(f"Labels must be a list, not {type(labels)}.")
 
+    def _setUnits(self, unit: UnitValue, displayUnit: UnitValue) -> None:
+        """Expand `unit` and `displayUnit` to one entry per element.
+
+        Only floating-point variables carry units: in FMI 2.0 `unit` and
+        `displayUnit` belong to `fmi2RealAttributes` (`Real`), in FMI 3.0
+        to `fmi3RealBaseAttributes` (`Float32`/`Float64`); no integer or
+        Boolean type defines them.
+        """
+        size = int(np.prod(self.shape))
+        self.units = expandUnits(unit, size, "unit", self.nodeName)
+        self.displayUnits = expandUnits(displayUnit, size, "displayUnit",
+                                        self.nodeName)
+        has_units = any(u is not None for u in self.units + self.displayUnits)
+        if has_units and self.vType["FMIType"] not in UNIT_FMI_TYPES:
+            raise ValueError(
+                f"'{self.nodeName}' is an FMI {self.vType['FMIType']} "
+                f"variable and cannot have a unit: FMI {self.fmiVersion} "
+                f"defines 'unit' and 'displayUnit' only on "
+                f"{'Real' if self.fmiVersion == '2.0' else 'Float32/Float64'}"
+                " variables."
+            )
+
     def _initializeScalarValues(self) -> None:
         self.scalarValues = [
             {"name": self.name + "_" + "_".join([str(k) for k in idx]),
              "label": self.labels[i] if i < len(self.labels) else "",
-             "start": self._getStartValue(idx=idx)}
+             "start": self._getStartValue(idx=idx),
+             "unit": self.units[i] or "",
+             "displayUnit": self.displayUnits[i] or ""}
             for i, idx in enumerate(np.ndindex(self.shape))
         ]
 
@@ -130,7 +158,9 @@ class Input(VariableFactory):
                  labels: None | list[str] = None,
                  start: Union[str, int, float, list] = "1.0",
                  time: bool = False,
-                 isContinuousState: bool = False
+                 isContinuousState: bool = False,
+                 unit: UnitValue = None,
+                 displayUnit: UnitValue = None
                  ) -> None:
         self.isTime = bool(time)
         self.isContinuousState = bool(isContinuousState)
@@ -140,7 +170,8 @@ class Input(VariableFactory):
             vType = TensorProto.DOUBLE
         super().__init__(name=name, shape=shape, description=description,
                          variability=variability, fmiVersion=fmiVersion,
-                         vType=vType, labels=labels, start=start)
+                         vType=vType, labels=labels, start=start,
+                         unit=unit, displayUnit=displayUnit)
         if self.isTime:
             # The node is fed with the FMI independent variable (time), so it
             # is not exposed as an FMI variable.
@@ -170,7 +201,9 @@ class Output(VariableFactory):
                  labels: None | list[str] = None,
                  # What a Co-Simulation FMU reports before its first step.
                  start: Union[str, int, float, list] = "0.0",
-                 derivativeOf: None | str = None
+                 derivativeOf: None | str = None,
+                 unit: UnitValue = None,
+                 displayUnit: UnitValue = None
                  ) -> None:
         if derivativeOf:
             # State derivatives must be Float64 in FMI 3.0, see Input.
@@ -180,7 +213,8 @@ class Output(VariableFactory):
         self.nodeDerivativeOf = derivativeOf
         super().__init__(name=name, shape=shape, description=description,
                          variability=variability, fmiVersion=fmiVersion,
-                         vType=vType, labels=labels, start=start)
+                         vType=vType, labels=labels, start=start,
+                         unit=unit, displayUnit=displayUnit)
         self.initial = ""
         if self.derivativeOf:
             # Van der Pol reference pattern: derivatives are calculated
@@ -218,7 +252,9 @@ class FeedbackState(VariableFactory):
                  vType: TensorProto.DataType = TensorProto.FLOAT,
                  labels: None | list[str] = None,
                  initial: str = CALCULATED,
-                 start: Union[str, int, float, list] = "1.0"
+                 start: Union[str, int, float, list] = "1.0",
+                 unit: UnitValue = None,
+                 displayUnit: UnitValue = None
                  ) -> None:
         self.nameIn = self._cleanName(name=nameIn)
         self.nodeNameIn = nameIn
@@ -227,7 +263,8 @@ class FeedbackState(VariableFactory):
         name = "_".join([self.nameIn, self.nameOut])
         super().__init__(name=name, shape=shape, description=description,
                          variability=variability, fmiVersion=fmiVersion,
-                         vType=vType, labels=labels, start=start)
+                         vType=vType, labels=labels, start=start,
+                         unit=unit, displayUnit=displayUnit)
         # Set explicitly: the default derives causality from the class name.
         self.causality = "local"
         if initial not in self.INITIAL_VALUES:

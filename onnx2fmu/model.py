@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Union, Optional
 
+from onnx2fmu.units import UnitDefinitions
 from onnx2fmu.variables import Input, Output, FeedbackState
 
 
@@ -35,12 +36,15 @@ class Model:
                  stepSize: Optional[float] = None,
                  startTime: Optional[float] = None,
                  stopTime: Optional[float] = None,
+                 unitDefinitions: Optional[UnitDefinitions] = None,
                  ) -> None:
         """
         `fixedInternalStepSize` is the step of the FMU's internal time grid:
         Co-Simulation runs the network once per internal step. `stepSize`,
         `startTime` and `stopTime` are the FMI `DefaultExperiment`
         attributes; `stepSize` defaults to the internal step.
+        `unitDefinitions` holds the declared units; without it, only the
+        units the variables reference are emitted, with no `BaseUnit`.
         """
         self._setName(name)
         self.fmiVersion = fmiVersion
@@ -59,6 +63,8 @@ class Model:
         self.inputs = []
         self.outputs = []
         self.feedbackStates = []
+        self.unitDefinitions = unitDefinitions if unitDefinitions \
+            is not None else UnitDefinitions(fmiVersion=self.fmiVersion)
 
     def _setName(self, name: str) -> None:
         self.name = re.sub(r'[^a-zA-Z0-9_]', '', name)
@@ -116,6 +122,16 @@ class Model:
                 })
         return states
 
+    def _referencedUnits(self) -> list[str]:
+        """Units of every scalar variable, in value-reference order."""
+        return [
+            scalar["unit"]
+            for variables in [self.inputs, self.outputs, self.feedbackStates]
+            for variable in variables
+            for scalar in variable["scalarValues"]
+            if scalar["unit"]
+        ]
+
     def generateContext(self) -> dict[str, Union[str, bool, int, list, None]]:
         if self._missingInputOrOutput():
             raise ValueError("Inputs or outputs list is empty.")
@@ -150,7 +166,9 @@ class Model:
                 if not inp.get("isContinuousState")),
             'inputs': self.inputs,
             'outputs': self.outputs,
-            'feedbackStates': self.feedbackStates
+            'feedbackStates': self.feedbackStates,
+            'unitDefinitions': self.unitDefinitions.generateContext(
+                referenced=self._referencedUnits()),
         }
 
 

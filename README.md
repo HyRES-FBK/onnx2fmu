@@ -98,6 +98,9 @@ separately from the preferred communication step, and is written to the FMI
 3.0 `<CoSimulation>` attribute of the same name. FMI 2.0 has no such
 attribute, so FMI 2.0 descriptions declare the step with
 `"defaultExperiment"`.
+- `"unitDefinitions"` (optional) mirrors the FMI `<UnitDefinitions>` element:
+for each unit, its conversion to SI base units (`"baseUnit"`) and its display
+units (`"displayUnits"`). See [Units](#units).
 
 Each entry of the the inputs and output lists is characterized by the following
 schema:
@@ -112,6 +115,9 @@ arrays.
 shape. For an output, it is the value a Co-Simulation FMU reports before its
 first step; outputs without it start at `0.0` and trigger a deprecation
 warning.
+- `"unit"` and `"displayUnit"` (optional) are the unit of the values and their
+default display unit: a string for every element, or a list with one entry per
+element (`null` for none). See [Units](#units).
 
 The following is an example of a model description for a model with three
 input nodes and one output node.
@@ -149,6 +155,30 @@ input nodes and one output node.
     ]
 }
 ```
+
+### Units
+
+Variables can declare units, which ONNX2FMU writes to the FMU following the
+FMI `<UnitDefinitions>` element. Importing tools can then display values,
+check connections and convert units; the network itself always receives and
+returns values as they are.
+
+```json
+"unitDefinitions": [
+    {"name": "K", "baseUnit": {"K": 1},
+     "displayUnits": [{"name": "degC", "offset": -273.15}]}
+],
+"inputs": [
+    {"name": "u", "unit": ["K", null, "kg/s"], "displayUnit": ["degC", null, null]}
+]
+```
+
+A unit missing from `"unitDefinitions"`, such as `"kg/s"` above, is written
+with its name only. Only floating-point variables have units, a
+`"displayUnit"` must be declared under its unit, and the simulation time is
+always in seconds. The [model description
+reference](https://hyres-fbk.github.io/onnx2fmu/reference/model-description#md-units)
+lists every rule.
 
 ### Terminology
 

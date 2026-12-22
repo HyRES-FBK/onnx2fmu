@@ -5,6 +5,7 @@ import numpy as np
 from onnx import ModelProto, ValueInfoProto
 
 from onnx2fmu.model import Model, DEFAULT_START_TIME, DEFAULT_STOP_TIME
+from onnx2fmu.units import UNIT_DEFINITIONS, UnitDefinitions, expandUnits
 from onnx2fmu.variables import Input, Output, FeedbackState
 
 
@@ -46,6 +47,7 @@ class ModelDescription:
         self._checkTimeInputs()
         self._checkContinuousStateDeclarations()
         self._checkStepSize()
+        self._checkUnits()
 
     def _renameDeprecatedLocals(self) -> None:
         """Accept the deprecated `locals` key as an alias of `feedbackStates`.
@@ -331,6 +333,42 @@ class ModelDescription:
                     self._checkStartValuesBroadcastability(
                         variable["start"], variable[key])
 
+    def _checkUnits(self) -> None:
+        """Validate `unitDefinitions` and every variable's `unit` and
+        `displayUnit` against them.
+
+        Whether the variable's FMI type may carry a unit is checked when
+        the variable is created, see `VariableFactory._setUnits`.
+        """
+        self.unitDefinitions = UnitDefinitions(
+            definitions=self.model_description.get(UNIT_DEFINITIONS),
+            fmiVersion=self.model_description["FMIVersion"],
+        )
+        for entry, key in [(INPUTS, "name"), (OUTPUTS, "name"),
+                           (FEEDBACK_STATES, "nameIn")]:
+            for variable in self.model_description.get(entry, []):
+                unit = variable.get("unit")
+                display_unit = variable.get("displayUnit")
+                if unit is None and display_unit is None:
+                    continue
+                name = variable[key]
+                if variable.get("time", False):
+                    raise ValueError(
+                        f"Time input '{name}' cannot declare a unit: it "
+                        "receives the FMI independent variable, which is "
+                        "always in seconds."
+                    )
+                size = int(np.prod([
+                    1 if dim == 0 else dim
+                    for dim in self._readNodeShape(self._findNode(name))
+                ]))
+                self.unitDefinitions.checkVariableUnits(
+                    units=expandUnits(unit, size, "unit", name),
+                    displayUnits=expandUnits(display_unit, size,
+                                             "displayUnit", name),
+                    variable=name,
+                )
+
     def _findNode(self, nodeName: str) -> ValueInfoProto:
         entries = ["input", "output"]
         for entry_type in entries:
@@ -386,6 +424,7 @@ class ModelDescription:
             stepSize=step_size,
             startTime=experiment.get("startTime"),
             stopTime=experiment.get("stopTime"),
+            unitDefinitions=self.unitDefinitions,
         )
 
     def generateContext(self) -> dict:
